@@ -40,18 +40,20 @@ RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
     && npm install -g --no-audit --no-fund "pnpm@${PNPM_VERSION}" "yarn@${YARN_VERSION}" \
     && npm cache clean --force
 
-# Require the platform package directly: npm must fail if it is not published yet.
-ARG T3_VERSION=0.0.46-nightly.20261005.2702
+# Upstream publishes the self-contained CLI only as a GitHub release archive.
+ARG T3_VERSION=0.1.18-nightly.20261224.6720
 RUN test -n "${T3_VERSION}" \
-    && NPM_CONFIG_CACHE=/tmp/t3-npm-cache npm install -g \
-      --prefix /opt/t3-install \
-      --no-audit \
-      --no-fund \
-      --dangerously-allow-all-scripts \
-      "@t3code/t3-linux-x64@${T3_VERSION}" \
-    && mv /opt/t3-install/lib/node_modules/@t3code/t3-linux-x64 /opt/t3-seed \
-    && /opt/t3-seed/t3 --version \
-    && rm -rf /opt/t3-install /tmp/t3-npm-cache
+    && mkdir /tmp/t3-archive \
+    && cd /tmp/t3-archive \
+    && release="https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}" \
+    && archive="t3-${T3_VERSION}-linux-x64.tar.gz" \
+    && curl -fsSL --retry 3 --remote-name-all "$release/SHA256SUMS" "$release/$archive" \
+    && grep -F "  $archive" SHA256SUMS | sha256sum --check --strict - \
+    && tar -xzf "$archive" --no-same-owner \
+    && mv t3-linux-x64 /opt/t3-seed \
+    && cd / \
+    && rm -rf /tmp/t3-archive \
+    && /opt/t3-seed/t3 --version
 
 ARG CODEX_VERSION=0.160.1
 ARG CLAUDE_VERSION=2.1.291

@@ -24,7 +24,7 @@ trap cleanup EXIT
 initial_version="${UPDATE_FROM_VERSION:-$expected_version}"
 if [[ "$initial_version" != "$expected_version" ]]; then
   "$engine" run --rm --user 99:100 --entrypoint /opt/t3-seed/t3 \
-    -v "$volume:/data" "$image" update "$initial_version" \
+    -v "$volume:/data" "$current_image" update "$initial_version" \
     --base-dir /data/t3 --allow-downgrade
 fi
 
@@ -76,13 +76,21 @@ ready
   bash -lc "command -v codex claude opencode"
   printf "persistent\n" > /data/workspace/smoke-marker
 '
+# T3 refuses app updates under an outdated launcher, so a previous image must be
+# replaced before updating. Otherwise update first, then replace the container.
+version_args=("$expected_version")
 if [[ "$initial_version" != "$expected_version" ]]; then
-  "$engine" exec -i "$container" node --input-type=module - "$expected_version" "$initial_version" \
-    < "$script_dir/check-runtime.mjs"
-else
-  "$engine" exec -i "$container" node --input-type=module - "$expected_version" \
-    < "$script_dir/check-runtime.mjs"
+  version_args+=("$initial_version")
 fi
+if [[ "$current_image" != "$image" ]]; then
+  first_check=("$initial_version")
+  second_check=("${version_args[@]}")
+else
+  first_check=("${version_args[@]}")
+  second_check=("$expected_version")
+fi
+"$engine" exec -i "$container" node --input-type=module - "${first_check[@]}" \
+  < "$script_dir/check-runtime.mjs"
 
 # Native settings and profile data must survive replacing the old base image.
 "$engine" exec -i "$container" python3 - <<'PY'
@@ -127,6 +135,6 @@ assert profiles['claudeAgent_work']['enabled'] is False
 assert Path('/data/claude-work/smoke-marker').read_text() == 'preserved'
 print('Personal/work profiles and provider homes preserved.')
 PY
-"$engine" exec -i -e TEST_ROLLBACK=1 "$container" node --input-type=module - "$expected_version" \
+"$engine" exec -i -e TEST_ROLLBACK=1 "$container" node --input-type=module - "${second_check[@]}" \
   < "$script_dir/check-runtime.mjs"
 echo "Native updates, provider installations, UID 99, and container replacement passed."

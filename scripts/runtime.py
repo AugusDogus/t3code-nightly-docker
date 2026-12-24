@@ -1,4 +1,4 @@
-"""Adapt T3's native service launcher (protocol 3) to a persistent container.
+"""Adapt T3's native service launcher to a persistent container.
 
 Only first boot creates service-state.json. Once present, that file belongs to
 the upstream launcher, including pending updates and rollback recovery.
@@ -17,6 +17,8 @@ import tempfile
 import settings
 
 
+# Current launchers accept both and write 4 after an update.
+SUPPORTED_PROTOCOLS = (3, 4)
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 
 
@@ -28,7 +30,7 @@ def active_runtime(base: Path, seed: Path) -> Path:
     version = state.get("activeVersion") if isinstance(state, dict) else None
     if not isinstance(version, str) or not VERSION.fullmatch(version):
         raise ValueError(f"Invalid activeVersion in {state_path}; restore the runtime from backup.")
-    if state.get("protocol") != 3:
+    if state.get("protocol") not in SUPPORTED_PROTOCOLS:
         raise ValueError(f"Unsupported launcher protocol in {state_path}; use a compatible container image.")
     runtime = base / "runtime/versions" / version
     if (runtime / ".install-complete").read_text().strip() != version:

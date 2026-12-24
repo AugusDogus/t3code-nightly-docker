@@ -123,11 +123,16 @@ Server updates can interrupt running agents and terminals. T3's optional
 Back up `/data` before significant upgrades. The native launcher snapshots SQLite
 for failed-update recovery; this does not replace a backup of the full data volume.
 
-This container adapts the upstream internal service launcher, protocol 3, without
-systemd or a Docker socket. The launcher stays in the image while updated server
-versions are installed beneath `/data/t3/runtime`. If a future release requires a
-new launcher protocol, update the container image first. Do not run
-`t3 service install` inside the container or use startup `npm update` jobs.
+This container adapts the upstream internal service launcher without systemd or a
+Docker socket. The launcher stays in the image while updated server versions are
+installed beneath `/data/t3/runtime`. Do not run `t3 service install` inside the
+container or use startup `npm update` jobs.
+
+T3 refuses an update when the image's launcher is too old, for example with "Could
+not verify that the running service launcher can safely roll back this update".
+Ignore its `systemctl` steps: [refresh the container image](#automated-builds),
+then update from the app again. Maintainers refresh the launcher by raising
+`T3_VERSION` in `Dockerfile`.
 
 The launcher replaces the T3 server process inside the running container. It does
 not pull or replace Docker images. Debian packages, bundled development tools,
@@ -230,8 +235,9 @@ If the exact image tag does not exist, it:
 3. Starts an older nightly as UID 99, updates it through T3's native API, verifies
    authenticated reconnection, then recreates the container with the same data
    and verifies database/runtime recovery after a deliberately failed update.
-4. Replaces the previous base image and verifies that personal/work profiles,
-   provider homes, environment identity, and an existing credential survive.
+4. Replaces the previous base image, then updates T3, and verifies that
+   personal/work profiles, provider homes, environment identity, and an existing
+   credential survive.
 5. Exercises Bun local-package installation, frozen lockfiles and tests, plus uv
    locked environment creation and script-relative project discovery.
 6. Scans OS and bundled library dependencies with Trivy and reports high and
@@ -273,7 +279,7 @@ scripts/smoke.sh "t3code-nightly:$T3_VERSION" "$T3_VERSION"
 To also exercise a real native update from an older release:
 
 ```bash
-UPDATE_FROM_VERSION=0.0.46-nightly.20261005.2676 \
+UPDATE_FROM_VERSION=0.1.18-nightly.20261223.6656 \
   scripts/smoke.sh "t3code-nightly:$T3_VERSION" "$T3_VERSION"
 ```
 

@@ -79,10 +79,19 @@ class RuntimeTests(unittest.TestCase):
             self.initialize()
         self.assertIn("../../outside", self.state.read_text())
 
-    def test_unknown_protocol_requires_compatible_image(self):
+    def test_state_written_by_current_launcher_is_accepted(self):
         self.initialize()
         state = json.loads(self.state.read_text())
         state["protocol"] = 4
+        self.state.write_text(json.dumps(state))
+        original = self.state.read_bytes()
+        self.initialize()
+        self.assertEqual(self.state.read_bytes(), original)
+
+    def test_unknown_protocol_requires_compatible_image(self):
+        self.initialize()
+        state = json.loads(self.state.read_text())
+        state["protocol"] = 5
         self.state.write_text(json.dumps(state))
         with self.assertRaisesRegex(ValueError, "Unsupported launcher protocol"):
             self.initialize()
