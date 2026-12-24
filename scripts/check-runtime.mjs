@@ -9,10 +9,16 @@ assert.ok(expectedVersion, "Expected T3 version is required");
 const origin = "http://127.0.0.1:3773";
 const baseDir = process.env.T3CODE_HOME || "/data/t3";
 
+class ServerStarting extends Error {}
+// During a native handoff the listener is closed, then answers 503 until ready.
+const isRestarting = (error) => error instanceof ServerStarting ||
+  error instanceof TypeError || error.name === "TimeoutError";
+
 async function environment() {
   const response = await fetch(`${origin}/.well-known/t3/environment`, {
     signal: AbortSignal.timeout(2000),
   });
+  if (response.status === 503) throw new ServerStarting("Server is still starting (HTTP 503)");
   assert.equal(response.status, 200, "Environment discovery failed");
   return response.json();
 }
@@ -108,8 +114,7 @@ if (updateFrom) {
       after = await environment();
       if (after.serverVersion === expectedVersion) break;
     } catch (error) {
-      // The listener is intentionally unavailable during the native handoff.
-      if (!(error instanceof TypeError || error.name === "TimeoutError")) throw error;
+      if (!isRestarting(error)) throw error;
     }
   }
   assert.equal(after?.serverVersion, expectedVersion, "Server did not activate the requested update");
@@ -135,7 +140,7 @@ if (process.env.TEST_ROLLBACK === "1") {
   writeFileSync(`${fixture}/.install-complete`, `${version}\n`);
   writeFileSync(`${fixture}/t3`, `#!/bin/sh
 if [ "$1" = __service-preflight ]; then
-  printf '%s\\n' '{"status":"ready","version":"${version}","launcherProtocol":3}'
+  printf '%s\\n' '{"status":"ready","version":"${version}","launcherProtocol":'"$5"'}'
   exit 0
 fi
 sqlite3 "$T3CODE_HOME/userdata/statev2.sqlite" 'PRAGMA user_version=987654'
@@ -151,7 +156,7 @@ exit 42
       try {
         if ((await environment()).serverVersion === expectedVersion) break;
       } catch (error) {
-        if (!(error instanceof TypeError || error.name === "TimeoutError")) throw error;
+        if (!isRestarting(error)) throw error;
       }
     }
     assert.equal(state.update.id, result.updateId);
